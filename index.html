@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <title>營業員考試｜學習與模擬考 - 星鴻宜蘭團隊</title>
+  <title>營業員／租管師考試｜學習與模擬考 - 星鴻宜蘭團隊</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
     .top-bar {
@@ -19,6 +19,8 @@
 .font-controls {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
 }
 
 .font-btn {
@@ -131,7 +133,6 @@
   cursor: pointer;
   font-size: 0.95rem;      /* 用 rem，會跟著字體大/小一起變 */
 }
-    }
     .answer-block {
       margin-top: 10px;
       padding: 10px 12px;
@@ -157,7 +158,6 @@
 .status-bar {
   font-size: 0.9rem;
 }
-    }
     .score-block {
       margin-top: 16px;
       padding: 12px 14px;
@@ -189,8 +189,9 @@
 <body>
 <div class="container">
   <div class="top-bar">
-    <h1>營業員考試練習-星鴻|宜蘭</h1>
+    <h1 id="examTitle">營業員考試練習-星鴻|宜蘭</h1>
     <div class="font-controls">
+      <select id="examType" aria-label="考試類別"><option value="sales">營業員</option><option value="rental">租管師</option></select>
       <button type="button" id="fontSmaller" class="font-btn">字體小</button>
       <button type="button" id="fontBigger" class="font-btn">字體大</button>
     </div>
@@ -200,6 +201,7 @@
     模式：學習（看答案）／模擬考（計分）。
   </p>
 
+    <p id="bankStatus" role="status" style="font-size:14px;color:#555;"></p>
     <div class="mode-block">
       <div class="flex-row">
         <label>模式：</label>
@@ -280,11 +282,14 @@
   </div>
 
 <script src="questions.js"></script>
+<script src="rental-questions.js"></script>
 <script>
   if (typeof questions === 'undefined') {
     alert('questions.js 尚未正確載入或尚未建立題庫資料。');
   }
 
+  let activeQuestions = typeof questions === 'undefined' ? [] : questions;
+  let advanceTimer = null;
   let mode = 'learn';
   let subjectFilter = 'all';
   let mockCount = 10;
@@ -317,6 +322,29 @@
   const nextBtn = document.getElementById('nextBtn');
   const submitBtn = document.getElementById('submitBtn');
   const scoreArea = document.getElementById('scoreArea');
+  const examType = document.getElementById('examType');
+  const salesSubjects = subjectSelect.innerHTML;
+  examType.addEventListener('change', () => {
+    clearTimeout(advanceTimer);
+    currentQuestions = []; currentIndex = 0; mockTotal = 0; mockCorrect = 0;
+    pendingWrongReview = false; subjectFilter = 'all';
+    questionArea.style.display = 'none'; scoreArea.style.display = 'none';
+    const rental = examType.value === 'rental';
+    activeQuestions = rental ? (typeof rentalQuestions === 'undefined' ? [] : rentalQuestions) : questions;
+    document.getElementById('examTitle').textContent = (rental ? '租管師' : '營業員') + '考試練習-星鴻|宜蘭';
+    document.title = (rental ? '租管師' : '營業員') + '考試｜學習與模擬考 - 星鴻宜蘭團隊';
+    subjectSelect.innerHTML = salesSubjects;
+    if (rental) {
+      subjectSelect.replaceChildren(new Option('全部科目', 'all'));
+      [...new Set(activeQuestions.map(q => q.subject))].forEach(s => subjectSelect.add(new Option(s, s)));
+    }
+    subjectSelect.value = 'all';
+    startBtn.disabled = !activeQuestions.length;
+    document.getElementById('bankStatus').textContent = rental ? '租管師題庫：115.02.06 更新版，共 ' + activeQuestions.length + ' 題' : '';
+  });
+  let fontSize = 16;
+  document.getElementById('fontSmaller').addEventListener('click', () => { fontSize = Math.max(12, fontSize - 2); document.documentElement.style.fontSize = fontSize + 'px'; });
+  document.getElementById('fontBigger').addEventListener('click', () => { fontSize = Math.min(28, fontSize + 2); document.documentElement.style.fontSize = fontSize + 'px'; });
 
   function shuffle(array) {
     const arr = array.slice();
@@ -328,8 +356,8 @@
   }
 
   function filterBySubject(subject) {
-    if (subject === 'all') return questions.slice();
-    return questions.filter(q => q.subject === subject);
+    if (subject === 'all') return activeQuestions.slice();
+    return activeQuestions.filter(q => q.subject === subject);
   }
 
   function getSelectedOption() {
@@ -358,6 +386,7 @@
       return;
     }
 
+    submitBtn.disabled = false;
     const q = currentQuestions[currentIndex];
     questionArea.style.display = 'block';
     scoreArea.style.display = 'none';
@@ -405,6 +434,7 @@
 
   modeRadios.forEach(r => {
     r.addEventListener('change', () => {
+      clearTimeout(advanceTimer);
       mode = document.querySelector('input[name="mode"]:checked').value;
       questionArea.style.display = 'none';
       scoreArea.style.display = 'none';
@@ -420,6 +450,7 @@
   });
 
   startBtn.addEventListener('click', () => {
+    clearTimeout(advanceTimer);
     subjectFilter = subjectSelect.value;
     mockCount = parseInt(mockCountSelect.value, 10);
 
@@ -504,7 +535,7 @@
   });
 
   submitBtn.addEventListener('click', () => {
-    if (!currentQuestions.length) return;
+    if (!currentQuestions.length || submitBtn.disabled) return;
     const q = currentQuestions[currentIndex];
     const selected = getSelectedOption();
     if (!selected) {
@@ -512,6 +543,7 @@
       return;
     }
 
+    submitBtn.disabled = true;
     lawSourceBlock.style.display = 'none';
     openLawBtn.textContent = '顯示法源出處';
 
@@ -523,7 +555,7 @@
       statusBar.textContent = `答對了！目前答對 ${mockCorrect} / ${mockTotal} 題。`;
 
       if (currentIndex < currentQuestions.length - 1) {
-        setTimeout(() => {
+        advanceTimer = setTimeout(() => {
           currentIndex++;
           renderQuestion();
         }, 600);
